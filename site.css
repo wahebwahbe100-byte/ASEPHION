@@ -448,6 +448,7 @@ a:hover .text-link::after,.text-link:hover::after,.mega-intro a:hover::after{tra
 .expertise-layout{display:grid;grid-template-columns:22% minmax(0,1fr);gap:clamp(24px,3vw,48px);align-items:start;padding-top:clamp(40px,4.3vw,74px)}
 .service-nav{position:sticky;top:calc(var(--nav) + 25px)}
 .service-nav h2{margin-bottom:18px}
+.service-picker{display:none}
 .service-nav nav{border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .service-nav nav a{display:flex;align-items:center;gap:12px;padding:15px 14px;min-height:55px;line-height:1.35;font-size:.96rem;letter-spacing:-.02em;transition:background .2s}
 .service-nav nav a+a{border-top:1px solid #dfe9ee}
@@ -752,14 +753,39 @@ textarea{resize:vertical;min-height:120px}
   .expertise-layout{display:block;padding-top:29px}
   .service-nav{position:static}
   .service-nav nav{display:none}
+  /* The native picker covers the whole row. Its visible caption can wrap. */
+  .service-nav.has-picker h2{margin-bottom:13px}
+  .has-picker .service-picker{
+    position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+    align-items:center;gap:12px;min-height:56px;padding:13px 15px;
+    font-weight:700;font-size:1rem;line-height:1.5;color:var(--navy);
+    background:white;border:1px solid #90c6c5;border-radius:var(--radius);
+    box-shadow:0 3px 10px #082d500a
+  }
+  .service-picker span{overflow-wrap:anywhere}
+  .service-picker svg:last-of-type{width:18px;height:18px}
+  .service-picker select{
+    position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;
+    font-size:max(16px,1rem)
+  }
+  .service-picker:is(:focus-within,:active){
+    border-color:var(--teal);box-shadow:0 0 0 3px #007f7824;background:var(--pale)
+  }
+  .has-picker + .panels .service-detail:not([open]),
+  .has-picker + .panels .service-detail>summary{display:none}
+  .has-picker + .panels .service-detail[open]{margin:20px 0 0;scroll-margin-top:7.5rem}
+  .has-picker + .panels .detail-layout{padding-top:0}
+  .has-picker + .panels .detail-media figure:first-child{margin-inline:calc(-1 * var(--detail-inset))}
+  .has-picker + .panels .detail-media figure:first-child img{border-radius:0}
+  .has-picker + .panels .detail-media figure:first-child figcaption{padding-inline:var(--detail-inset)}
   .service-detail{border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .service-detail+.service-detail{margin-top:10px}
-  .service-detail>summary{display:flex;padding:17px;gap:12px}
-  .service-detail>summary span{flex:1}
+  .service-detail>summary{display:flex;padding:14px 15px;gap:10px;min-height:54px}
+  .service-detail>summary span{flex:1;min-width:0;overflow-wrap:anywhere}
   .service-detail .lucide-chevron-down{width:18px}
   .service-detail[open]>summary{color:var(--dark-teal);background:var(--soft);box-shadow:inset 4px 0 0 var(--teal)}
   .service-detail[open]>summary .lucide-chevron-down{transform:rotate(180deg)}
-  .detail-layout{padding:19px clamp(16px,3vw,25px) 25px;align-items:stretch;gap:20px}
+  .detail-layout{--detail-inset:clamp(16px,3vw,25px);padding:19px var(--detail-inset) 25px;align-items:stretch;gap:20px}
   .detail-body h2{font-size:clamp(1.58rem,4.5vw,1.96rem);line-height:1.17}
   .detail-body .service-intro{font-size:1rem}
   .detail-body h3{font-size:1.19rem}
@@ -914,8 +940,8 @@ textarea{resize:vertical;min-height:120px}
   .topic summary{grid-template-columns:1fr auto;gap:12px}
 
   .service-caption{padding:12px;gap:10px}
-  .service-detail>summary{gap:10px;padding:15px 12px;font-size:.94rem}
-  .detail-layout{padding-inline:13px}
+  .service-detail>summary{gap:8px;padding:13px 10px;font-size:.94rem}
+  .detail-layout{--detail-inset:13px}
   .deliverables{padding:15px}
   .deliverables h3{font-size:1.08rem}
   .guide .wrap{gap:11px}
@@ -965,6 +991,7 @@ textarea{resize:vertical;min-height:120px}
   .intro-compact.visual .image-facility img{object-position:50% 23%}
   .intro-compact.visual .image-review img{object-position:50% 36%}
   .intro-compact.visual .image-systems img{object-position:50% 30%}
+  .intro-compact.visual .image-isolator img{object-position:50% 26%}
 }
 @media(max-height:730px) and (min-width:761px){.service-nav{position:static}}
 @media(prefers-reduced-motion:no-preference){
