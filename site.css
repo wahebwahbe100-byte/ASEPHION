@@ -120,7 +120,7 @@ a:hover .text-link::after,.text-link:hover::after,.mega-intro a:hover::after{tra
 .accent{color:var(--aqua)}
 .hero-lead{color:#eff7fd;max-width:29.2em;font-size:clamp(1.12rem,1.43vw,1.34rem);letter-spacing:-.008em;line-height:1.52}
 /* All three slides share the same grid so the controls stay in place. */
-.hero-inner{display:grid;grid-template-columns:minmax(0,1fr)}
+.hero-inner{display:grid;grid-template-columns:minmax(0,1fr);position:relative;top:16px}
 .hero-slide{
   grid-area:1/1;min-width:0;visibility:hidden;opacity:0;pointer-events:none;
   transition:opacity .27s ease,visibility 0s .27s
@@ -957,6 +957,7 @@ textarea{resize:vertical;min-height:120px}
 }
 @media(max-width:960px) and (max-height:550px) and (orientation:landscape){
   .hero{min-height:clamp(389px,310.5px + 11.9vw,418px);padding-block:24px 12px;gap:16px}
+  .hero-inner{top:8px}
   .hero .hero-title{margin-block:10px}
   .hero-lead{max-width:31em}
   .hero::before{
