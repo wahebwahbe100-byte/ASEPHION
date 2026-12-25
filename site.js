@@ -54,428 +54,242 @@
   markScroll()
   window.addEventListener('scroll',markScroll,{passive:true})
 
-  const hero=$('.hero')
-  if(hero){
-    const scenes=all('.hero-picture',hero)
-    const slides=all('.hero-slide',hero)
-    const picks=all('[data-shot]',hero)
-    const caption=$('.shot-title',hero)
-    const play=$('.playback',hero)
-    const duration=4000
-    let current=0, requested=0, elapsed=0, frame=0, previous=0
-    let running=!reduced.matches, inView=true, hovering=false, revision=0
-    const draw=()=>picks[current].style.setProperty('--progress',running?Math.max(.035,elapsed/duration):1)
+  const stage=$('.transfer-hero')
+  if(stage){
+    const cards=all('.transfer-slides article'), shots=all('.transfer-media img'), dots=all('.slide-picks button'), play=$('.playback')
+    let index=0, running=!reduced.matches, timer, touch
     function sync(){
-      cancelAnimationFrame(frame)
-      previous=0
+      clearTimeout(timer)
+      $('.transfer-slides',stage).setAttribute('aria-live',running?'off':'polite')
+      all('.service-caption span',stage).forEach((caption,i)=>caption.hidden=i!==index)
       play.classList.toggle('stopped',!running)
       play.setAttribute('aria-label',t(running?'Pause slideshow':'Play slideshow'))
-      caption.setAttribute('aria-live',running?'off':'polite')
-      draw()
-      if(running && !hovering && inView && !document.hidden && requested===current)
-        frame=requestAnimationFrame(tick)
+      if(running && !document.hidden)timer=setTimeout(()=>show(index+1),4000)
     }
-    function tick(time){
-      if(previous) elapsed+=Math.min(250,time-previous)
-      previous=time
-      if(elapsed>=duration){choose(current+1);return}
-      draw()
-      frame=requestAnimationFrame(tick)
-    }
-    async function choose(index){
-      const token=++revision
-      requested=(index+slides.length)%slides.length
-      elapsed=0
-      sync()
-      if(requested===current) return
-      // Only reveal a panel after its responsive image is ready.
-      const photo=$('img',scenes[requested])
-      if(photo.decode){
-        try{await photo.decode()}catch{}
-      }
-      if(token!==revision) return
-      if(!photo.naturalWidth){
-        requested=current
-        running=false
-        sync()
-        return
-      }
-      current=requested
-      slides.forEach((slide,i)=>{
-        const active=i===current
-        slide.toggleAttribute('inert',!active)
-        for(const element of [slide,scenes[i]]){
-          element.classList.toggle('current',active)
-          element.setAttribute('aria-hidden',String(!active))
-        }
-        picks[i].setAttribute('aria-pressed',String(active))
+    function show(i,manual=false){
+      if(manual) running=false
+      index=(i+cards.length)%cards.length
+      cards.forEach((card,j)=>{
+        card.inert=j!==index
+        card.classList.toggle('active',j===index)
+        shots[j].classList.toggle('active',j===index)
+        dots[j].setAttribute('aria-pressed',String(j===index))
       })
-      caption.textContent=scenes[current].dataset.label
       sync()
     }
-    function pause(){
-      running=false
-      if(requested!==current){revision++;requested=current}
-      sync()
-    }
-    picks.forEach((button,i)=>button.addEventListener('click',()=>choose(i)))
-    play.addEventListener('click',()=>{if(running) pause();else{running=true;sync()}})
-    hero.addEventListener('focusin',e=>{
-      if(e.target!==play && e.target.matches(':focus-visible')) pause()
-    })
-    hero.addEventListener('keydown',e=>{
-      if(e.key!=='ArrowLeft' && e.key!=='ArrowRight') return
+    play.addEventListener('click',()=>{running=!running;sync()})
+    dots.forEach((dot,i)=>dot.addEventListener('click',()=>show(i,true)))
+    stage.addEventListener('focusin',e=>{if(e.target!==play){running=false;sync()}})
+    stage.addEventListener('keydown',e=>{
+      if(!['ArrowLeft','ArrowRight'].includes(e.key))return
       e.preventDefault()
-      const i=(requested+((e.key==='ArrowRight')!==rtl()?1:-1)+slides.length)%slides.length
-      picks[i].focus({preventScroll:true})
-      running=false
-      choose(i)
+      show(index+((e.key==='ArrowRight')!==rtl()?1:-1),true)
+      dots[index].focus({preventScroll:true})
     })
-    for(const group of all('.hero-topics,.hero-buttons',hero)){
-      group.addEventListener('pointerenter',e=>{
-        if(e.pointerType==='mouse'){hovering=true;sync()}
-      })
-      group.addEventListener('pointerleave',()=>{hovering=false;sync()})
-    }
+    stage.addEventListener('touchstart',e=>{touch=e.touches.length===1?e.touches[0]:null},{passive:true})
+    stage.addEventListener('touchend',e=>{
+      if(!touch)return
+      const dx=e.changedTouches[0].clientX-touch.clientX, dy=e.changedTouches[0].clientY-touch.clientY
+      if(Math.abs(dx)>45 && Math.abs(dx)>1.5*Math.abs(dy))show(index+((dx<0)!==rtl()?1:-1),true)
+      touch=null
+    },{passive:true})
+    reduced.addEventListener('change',()=>{if(reduced.matches){running=false;sync()}})
     document.addEventListener('visibilitychange',sync)
-    reduced.addEventListener('change',()=>{if(reduced.matches) pause()})
-    if('IntersectionObserver' in window){
-      new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;sync()}).observe(hero)
-    }
-    let start=null
-    hero.addEventListener('touchstart',e=>{
-      start=e.touches.length===1 && !e.target.closest('a,button')?e.touches[0]:null
-    },{passive:true})
-    hero.addEventListener('touchcancel',()=>{start=null},{passive:true})
-    hero.addEventListener('touchend',e=>{
-      if(!start) return
-      const end=e.changedTouches[0]
-      const dx=end.clientX-start.clientX
-      const dy=end.clientY-start.clientY
-      if(Math.abs(dx)>55 && Math.abs(dx)>1.65*Math.abs(dy)) choose(requested+((dx<0)!==rtl()?1:-1))
-      start=null
-    },{passive:true})
-    document.addEventListener('asephion:language',()=>{
-      play.setAttribute('aria-label', t(running?'Pause slideshow':'Play slideshow'))
-      caption.textContent=scenes[current].dataset.label
-    })
-    hero.classList.add('ready')
+    document.addEventListener('asephion:language',sync)
     sync()
   }
-
-  // Each leg starts and ends at the edge of a stage icon.
-  const track=$('.lifecycle-track')
-  if(track && 'IntersectionObserver' in window && 'ResizeObserver' in window){
-    const steps=all('.lifecycle-steps li',track)
-    const ns='http://www.w3.org/2000/svg'
-    const route=document.createElementNS(ns,'svg')
-    route.setAttribute('class','lifecycle-route')
-    route.setAttribute('aria-hidden','true')
-    route.setAttribute('focusable','false')
-    const legs=steps.slice(1).map(()=>{
-      const base=document.createElementNS(ns,'path')
-      base.setAttribute('pathLength','1')
-      const progress=base.cloneNode()
-      progress.setAttribute('class','lifecycle-progress')
-      route.append(base,progress)
-      return {base,progress}
-    })
-    track.prepend(route)
-
-    function measureRoute(){
-      const frame=track.getBoundingClientRect()
-      if(!frame.width) return
-      const points=steps.map(step=>{
-        const icon=$('span',step).getBoundingClientRect()
-        return {left:rtl()?frame.right-icon.right:icon.left-frame.left,
-                right:rtl()?frame.right-icon.left:icon.right-frame.left,
-                y:icon.top-frame.top+icon.height/2}
-      })
-      let delay=220
-      legs.forEach(({base,progress},i)=>{
-        const a=points[i], b=points[i+1]
-        const wrap=b.y>a.y+1
-        let d='M '+a.right+' '+a.y+' H '+b.left
-        if(wrap){
-          // Turn through the gap between the rows, clear of the labels.
-          const mid=(steps[i].getBoundingClientRect().bottom+steps[i+1].getBoundingClientRect().top)/2-frame.top
-          const x=frame.width
-          const r=Math.min(9,a.left/2,b.left/2)
-          d='M '+a.right+' '+a.y+' H '+(x-r)+' Q '+x+' '+a.y+' '+x+' '+(a.y+r)+
-            ' V '+(mid-r)+' Q '+x+' '+mid+' '+(x-r)+' '+mid+
-            ' H '+r+' Q 0 '+mid+' 0 '+(mid+r)+' V '+(b.y-r)+' Q 0 '+b.y+' '+r+' '+b.y+' H '+b.left
-        }
-        base.setAttribute('d',d)
-        progress.setAttribute('d',d)
-        const duration=wrap?1250:frame.width<720?560:760
-        progress.style.setProperty('--start',delay+'ms')
-        progress.style.setProperty('--travel',duration+'ms')
-        delay+=duration
-        steps[i+1].style.setProperty('--arrival',delay+'ms')
-        delay+=190
-      })
-      track.classList.add('has-route')
+  const choose=$('#choose')
+  if(choose){
+    const links=all('.side a')
+    choose.addEventListener('change',()=>links[choose.selectedIndex].click())
+    addEventListener('pageshow',()=>{choose.selectedIndex=links.findIndex(a=>a.hasAttribute('aria-current'))})
+    function legacy(){
+      const i=all('option',choose).findIndex(o=>o.value===location.hash.slice(1))
+      if(i>=0 && !links[i].hasAttribute('aria-current'))links[i].click()
     }
-    measureRoute()
-    document.addEventListener('asephion:language',()=>{
-      measureRoute()
-      document.fonts?.ready.then(measureRoute)
-    })
-    new ResizeObserver(measureRoute).observe(track)
-    document.fonts?.ready.then(measureRoute)
-    new IntersectionObserver(([entry])=>{
-      if(entry.intersectionRatio>=.38) track.classList.add('tracing')
-      else if(!entry.isIntersecting) track.classList.remove('tracing')
-    },{threshold:[0,.38]}).observe(track)
+    addEventListener('hashchange',legacy)
+    legacy()
   }
-
-  const search=$('.search input')
+  const search=$('#search')
   if(search){
     const topics=all('[data-topic]')
-    const empty=$('.empty')
-    const indexText = value => value.toLocaleLowerCase().normalize('NFD')
-      .replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/gu,'')
-    const index = topics.map(row => indexText(row.dataset.topic))
+    const norm=s=>s.toLowerCase().replace(/[-/.,–]+/g,' ').trim()
+    const corpus=topics.map(row=>norm(row.dataset.topic+' '+row.textContent))
     function filter(){
-      const words=indexText(search.value).trim().split(/\s+/)
-      let count=0
-      topics.forEach((row,i)=>{
-        const text=index[i]+' '+indexText(row.textContent)
-        row.hidden=!words.every(word=>text.includes(word))
-        if(!row.hidden) count++
-      })
-      empty.hidden=count!==0
-      $('.result-count').textContent=t(count===topics.length?'All topics':count===1?'1 topic':'{n} topics').replace('{n}',count)
+      const words=norm(search.value).split(/\s+/)
+      topics.forEach((row,i)=>row.hidden=!words.every(w=>corpus[i].includes(w)))
+      $('#none').hidden=topics.some(r=>!r.hidden)
     }
     search.addEventListener('input',filter)
-    $('button',empty).addEventListener('click',()=>{search.value='';filter();search.focus()})
-    filter()
-    document.addEventListener('asephion:language',filter)
-    window.addEventListener('pageshow',filter)
+    addEventListener('pageshow',filter)
   }
-
-  // The same deep links drive the desktop list and the mobile accordions.
-  const panels = [...document.querySelectorAll('.service-detail')]
-  if (panels.length) {
-    const mobile = matchMedia('(max-width: 760px)')
-    const links = [...document.querySelectorAll('.service-nav a')]
-    const findPanel = () => panels.find(p => '#'+p.id === location.hash)
-    function show(panel, scroll, focus=false) {
-      panels.forEach(p => {p.open = p === panel})
-      links.forEach(a => {
-        if (a.hash === '#'+panel.id) a.setAttribute('aria-current','location')
-        else a.removeAttribute('aria-current')
-      })
-      if (focus) $('h2',panel).focus({preventScroll:true})
-      if (scroll) panel.scrollIntoView({block:'start'})
-    }
-    // When arriving via the featured cards, present the complete service menu.
-    function showDirectory(scroll) {
-      if (location.hash === '#all-services') {
-        if (mobile.matches) {
-          panels.forEach(panel => {panel.open = false})
-          links.forEach(link => link.removeAttribute('aria-current'))
-        } else {
-          show(document.getElementById('annex-1-contamination-control') || panels[0],false)
-        }
-        if (scroll) document.getElementById('all-services').scrollIntoView({block:'start'})
-        return
-      }
-      const selected=findPanel()
-      show(selected || panels[0],scroll && Boolean(selected))
-    }
-    const followLocation=() => showDirectory(true)
-    links.forEach(link=>link.addEventListener('click',e=>{
-      if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button) return
-      e.preventDefault()
-      if(location.hash!==link.hash) history.pushState(null,'',link.hash)
-      show(findPanel(),true,e.detail===0)
-    }))
-    panels.forEach(panel=>{
-      $('summary',panel).addEventListener('click',e=>{
-        if (!mobile.matches) return
-        e.preventDefault()
-        if(panel.open){
-          panel.open=false
-          history.replaceState(null,'',location.pathname+location.search)
-        }else{
-          history.pushState(null,'','#'+panel.id)
-          show(panel,true)
-        }
-      })
-    })
-    window.addEventListener('hashchange',followLocation)
-    mobile.addEventListener('change',()=>showDirectory(false))
-    followLocation()
-  }
-
   const form=$('#enquiry')
-  if(!form) return
-  const support=form.elements.namedItem('service')
-  const platform=form.elements.namedItem('platform')
-  const requested=new URLSearchParams(location.search).get('service')
-  if(requested && [...support.options].some(o=>o.value===requested)) support.value=requested
-  const status=$('.form-status',form)
-  const submit=$('button[type="submit"]',form)
-  const thanks=$('.thank-you')
-  const config=window.ASEPHION_FORM || {}
-  const portable=form.dataset.portable==='true'
-  const recipient=typeof config.email==='string' && /^[^\s<>?@]+@[^\s<>?@]+\.[^\s<>?@]+$/.test(config.email) ? config.email : ''
-  const endpoint=portable ? config.endpoint : form.action
-  const draft=portable && !endpoint
-  const sendLabel=draft ? (recipient?'Open Email Draft':'Save Project Enquiry') : 'Submit Project Enquiry'
-  let statusKey=draft ? (recipient?'Your email app will open with a draft for you to send.':'Preview only. Save a draft on this device. No message will be sent.') : ''
-  const email=form.elements.namedItem('email')
-  email.pattern='[^\\s@]+@[^\\s@]+\\.[^\\s@]+'
-  const emailHint='Enter a complete email address, for example name@company.com.'
-  function formLabels(){
-    submit.textContent=t(submit.disabled?'Submitting…':sendLabel)
-    status.textContent=t(statusKey)
-    email.title=t(emailHint)
-    for(const field of form.elements) field.setCustomValidity?.('')
-  }
-  formLabels()
-  document.addEventListener('asephion:language',formLabels)
-  form.addEventListener('invalid', event=>{
-    const field=event.target
-    const key=field===email && field.value ? emailHint : field.tagName==='SELECT' ? 'Please select an option.' : 'Please complete this field.'
-    field.setCustomValidity(t(key))
-  },true)
-  form.addEventListener('input',e=>e.target.setCustomValidity(''))
-  form.addEventListener('change',e=>e.target.setCustomValidity(''))
-  form.addEventListener('submit',async e=>{
-    e.preventDefault()
-    if(submit.disabled) return
-    const values=Object.fromEntries(new FormData(form))
-    for(const [key,value] of Object.entries(values)){
-      values[key]=value.trim()
-      if(key!=='phone' && !values[key]){
-        const field=form.elements.namedItem(key)
-        field.setCustomValidity(t('Please complete this field.'))
-        field.reportValidity()
+  if(form){
+    const country=form.elements.namedItem('country')
+    const periods=form.elements.namedItem('timeline')
+    const custom=document.getElementById('timeline-custom')
+    const regions={"AW": "Aruba", "AF": "Afghanistan", "AO": "Angola", "AI": "Anguilla", "AX": "Åland Islands", "AL": "Albania", "AD": "Andorra", "AE": "United Arab Emirates", "AR": "Argentina", "AM": "Armenia", "AS": "American Samoa", "AQ": "Antarctica", "TF": "French Southern Territories", "AG": "Antigua and Barbuda", "AU": "Australia", "AT": "Austria", "AZ": "Azerbaijan", "BI": "Burundi", "BE": "Belgium", "BJ": "Benin", "BQ": "Bonaire, Sint Eustatius and Saba", "BF": "Burkina Faso", "BD": "Bangladesh", "BG": "Bulgaria", "BH": "Bahrain", "BS": "Bahamas", "BA": "Bosnia and Herzegovina", "BL": "Saint Barthélemy", "BY": "Belarus", "BZ": "Belize", "BM": "Bermuda", "BO": "Bolivia", "BR": "Brazil", "BB": "Barbados", "BN": "Brunei Darussalam", "BT": "Bhutan", "BV": "Bouvet Island", "BW": "Botswana", "CF": "Central African Republic", "CA": "Canada", "CC": "Cocos (Keeling) Islands", "CH": "Switzerland", "CL": "Chile", "CN": "China", "CI": "Côte d'Ivoire", "CM": "Cameroon", "CD": "Congo, The Democratic Republic of the", "CG": "Congo", "CK": "Cook Islands", "CO": "Colombia", "KM": "Comoros", "CV": "Cabo Verde", "CR": "Costa Rica", "CU": "Cuba", "CW": "Curaçao", "CX": "Christmas Island", "KY": "Cayman Islands", "CY": "Cyprus", "CZ": "Czechia", "DE": "Germany", "DJ": "Djibouti", "DM": "Dominica", "DK": "Denmark", "DO": "Dominican Republic", "DZ": "Algeria", "EC": "Ecuador", "EG": "Egypt", "ER": "Eritrea", "EH": "Western Sahara", "ES": "Spain", "EE": "Estonia", "ET": "Ethiopia", "FI": "Finland", "FJ": "Fiji", "FK": "Falkland Islands (Malvinas)", "FR": "France", "FO": "Faroe Islands", "FM": "Micronesia, Federated States of", "GA": "Gabon", "GB": "United Kingdom", "GE": "Georgia", "GG": "Guernsey", "GH": "Ghana", "GI": "Gibraltar", "GN": "Guinea", "GP": "Guadeloupe", "GM": "Gambia", "GW": "Guinea-Bissau", "GQ": "Equatorial Guinea", "GR": "Greece", "GD": "Grenada", "GL": "Greenland", "GT": "Guatemala", "GF": "French Guiana", "GU": "Guam", "GY": "Guyana", "HK": "Hong Kong", "HM": "Heard Island and McDonald Islands", "HN": "Honduras", "HR": "Croatia", "HT": "Haiti", "HU": "Hungary", "ID": "Indonesia", "IM": "Isle of Man", "IN": "India", "IO": "British Indian Ocean Territory", "IE": "Ireland", "IR": "Iran", "IQ": "Iraq", "IS": "Iceland", "IL": "Israel", "IT": "Italy", "JM": "Jamaica", "JE": "Jersey", "JO": "Jordan", "JP": "Japan", "KZ": "Kazakhstan", "KE": "Kenya", "KG": "Kyrgyzstan", "KH": "Cambodia", "KI": "Kiribati", "KN": "Saint Kitts and Nevis", "KR": "South Korea", "KW": "Kuwait", "LA": "Laos", "LB": "Lebanon", "LR": "Liberia", "LY": "Libya", "LC": "Saint Lucia", "LI": "Liechtenstein", "LK": "Sri Lanka", "LS": "Lesotho", "LT": "Lithuania", "LU": "Luxembourg", "LV": "Latvia", "MO": "Macao", "MF": "Saint Martin (French part)", "MA": "Morocco", "MC": "Monaco", "MD": "Moldova", "MG": "Madagascar", "MV": "Maldives", "MX": "Mexico", "MH": "Marshall Islands", "MK": "North Macedonia", "ML": "Mali", "MT": "Malta", "MM": "Myanmar", "ME": "Montenegro", "MN": "Mongolia", "MP": "Northern Mariana Islands", "MZ": "Mozambique", "MR": "Mauritania", "MS": "Montserrat", "MQ": "Martinique", "MU": "Mauritius", "MW": "Malawi", "MY": "Malaysia", "YT": "Mayotte", "NA": "Namibia", "NC": "New Caledonia", "NE": "Niger", "NF": "Norfolk Island", "NG": "Nigeria", "NI": "Nicaragua", "NU": "Niue", "NL": "Netherlands", "NO": "Norway", "NP": "Nepal", "NR": "Nauru", "NZ": "New Zealand", "OM": "Oman", "PK": "Pakistan", "PA": "Panama", "PN": "Pitcairn", "PE": "Peru", "PH": "Philippines", "PW": "Palau", "PG": "Papua New Guinea", "PL": "Poland", "PR": "Puerto Rico", "KP": "North Korea", "PT": "Portugal", "PY": "Paraguay", "PS": "Palestine, State of", "PF": "French Polynesia", "QA": "Qatar", "RE": "Réunion", "RO": "Romania", "RU": "Russian Federation", "RW": "Rwanda", "SA": "Saudi Arabia", "SD": "Sudan", "SN": "Senegal", "SG": "Singapore", "GS": "South Georgia and the South Sandwich Islands", "SH": "Saint Helena, Ascension and Tristan da Cunha", "SJ": "Svalbard and Jan Mayen", "SB": "Solomon Islands", "SL": "Sierra Leone", "SV": "El Salvador", "SM": "San Marino", "SO": "Somalia", "PM": "Saint Pierre and Miquelon", "RS": "Serbia", "SS": "South Sudan", "ST": "Sao Tome and Principe", "SR": "Suriname", "SK": "Slovakia", "SI": "Slovenia", "SE": "Sweden", "SZ": "Eswatini", "SX": "Sint Maarten (Dutch part)", "SC": "Seychelles", "SY": "Syria", "TC": "Turks and Caicos Islands", "TD": "Chad", "TG": "Togo", "TH": "Thailand", "TJ": "Tajikistan", "TK": "Tokelau", "TM": "Turkmenistan", "TL": "Timor-Leste", "TO": "Tonga", "TT": "Trinidad and Tobago", "TN": "Tunisia", "TR": "Türkiye", "TV": "Tuvalu", "TW": "Taiwan", "TZ": "Tanzania", "UG": "Uganda", "UA": "Ukraine", "UM": "United States Minor Outlying Islands", "UY": "Uruguay", "US": "United States", "UZ": "Uzbekistan", "VA": "Holy See (Vatican City State)", "VC": "Saint Vincent and the Grenadines", "VE": "Venezuela", "VG": "Virgin Islands, British", "VI": "Virgin Islands, U.S.", "VN": "Vietnam", "VU": "Vanuatu", "WF": "Wallis and Futuna", "WS": "Samoa", "YE": "Yemen", "ZA": "South Africa", "ZM": "Zambia", "ZW": "Zimbabwe"}
+    function countryList(){
+      const code=country.value
+      const locale=document.documentElement.lang
+      const collator=new Intl.Collator(locale,{sensitivity:'base'})
+      let names
+      try {names=new Intl.DisplayNames([locale],{type:'region'})} catch {}
+      const rows=Object.entries(regions).map(([id,fallback])=>[id,names?.of(id)||fallback])
+      rows.sort((a,b)=>collator.compare(a[1],b[1]))
+      const options=document.createDocumentFragment()
+      options.append(new Option(t('Select a country'),'',true,false))
+      for(const [id,name] of rows)options.append(new Option(name,id))
+      country.replaceChildren(options)
+      country.value=code && regions[code]?code:''
+    }
+    function syncPeriod(){
+      const show=periods.value==='custom'
+      custom.hidden=!show
+      custom.querySelector('input').disabled=!show
+    }
+    countryList()
+    syncPeriod()
+    document.addEventListener('asephion:language',countryList)
+    periods.addEventListener('change',syncPeriod)
+    form.addEventListener('reset',()=>queueMicrotask(syncPeriod))
+    window.addEventListener('pageshow',syncPeriod)
+    form.addEventListener('formdata',e=>{
+      if(country.value)e.formData.set('country',regions[country.value]+' ('+country.value+')')
+      if(periods.value==='custom')e.formData.set('timeline',custom.querySelector('input').value.trim())
+    })
+    const config=window.ASEPHION_FORM || {}
+    // Resolve relative form endpoints from contact/config.js, even on a subpath.
+    const configScript = document.getElementById('contact-config')
+    const endpoint = config.endpoint && new URL(config.endpoint, configScript ? configScript.src : document.baseURI)
+    const enabled=endpoint && endpoint.origin===location.origin && (location.protocol==='https:' || ['localhost','127.0.0.1'].includes(location.hostname))
+    const button=$('[type=submit]',form),status=$('.form-status'),received=$('#received')
+    const selected=new URLSearchParams(location.search).get('service')
+    const needs=form.elements.service
+    const pick=()=>{if(all('option',needs).some(o=>o.value===selected))needs.value=selected}
+    let message='',busy=false
+    function refresh(){
+      status.textContent=t(message)
+      button.textContent=t(busy?'Sending…':'Submit Project Enquiry')
+      button.disabled=busy
+    }
+    $('#preview').hidden=!!enabled
+    pick()
+    refresh()
+    document.addEventListener('asephion:language',refresh)
+    form.addEventListener('input',event=>event.target.setCustomValidity(''))
+    form.addEventListener('submit',async e=>{
+      e.preventDefault()
+      if(busy)return
+      for(const field of all('[required]',form)){
+        if(!field.value.trim()){
+          field.setCustomValidity(t('Check the details in the form and try again.'))
+          field.reportValidity()
+          return
+        }
+      }
+      if(!enabled){
+        message='Form checked. Nothing was sent in preview mode.'
+        refresh()
         return
       }
-    }
-    status.classList.remove('error')
-    if(portable && !endpoint) {
-      const message=[['Name',values.name],['Company',values.company],['Business email',values.email],
-        ['Country',values.country],['Telephone',values.phone],['Area of support',support.selectedOptions[0].textContent],
-        ['Platform',platform.selectedOptions[0].textContent],['Stage',form.elements.namedItem('stage').selectedOptions[0].textContent],['Timeline',values.timeline],['Description',values.description]]
-        .filter(item=>item[1]).map(([key,value])=>t(key)+' — '+value).join('\r\n')
-      if(recipient){
-        location.href='mailto:'+recipient+'?subject='+encodeURIComponent(t('Project enquiry —')+' '+values.company)+'&body='+encodeURIComponent(message)
-      }else{
-        const file=URL.createObjectURL(new Blob([message],{type:'text/plain;charset=utf-8'}))
-        const a=document.createElement('a')
-        a.href=file
-        a.download='ASEPHION-enquiry.txt'
-        a.click()
-        setTimeout(()=>URL.revokeObjectURL(file),3000)
+      const payload=Object.fromEntries(new FormData(form))
+      busy=true;message='';refresh()
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000)
+      try{
+        const res=await fetch(endpoint,{method:'POST',signal:controller.signal,redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+        if(res.ok && (await res.json()).received===true){
+          form.reset();form.hidden=true;received.hidden=false;received.focus()
+        }else if(res.status===429)message='Please wait a minute and try again.'
+        else if(res.status===422)message='Check the details in the form and try again.'
+        else throw Error('Delivery')
+      }catch{message='Delivery could not be confirmed. Your details are still here. Please try again.'}
+      finally{clearTimeout(timeout);busy=false;refresh()}
+    })
+    $('#received button').addEventListener('click',()=>{
+      form.hidden=false;received.hidden=true;pick();form.elements.namedItem('name').focus()
+    })
+  }
+})()
+// Animate each item once. Static content stays visible without JavaScript.
+;(() => {
+  const preference = matchMedia('(prefers-reduced-motion: reduce)')
+  if (preference.matches || !('IntersectionObserver' in window) || !Element.prototype.animate) return
+  const queue=new Map(), active=new Map()
+  const observer=new IntersectionObserver(entries=>{
+    const groups=new Map()
+    for(const {target,isIntersecting,boundingClientRect:rect} of entries){
+      if(!isIntersecting || !queue.has(target)) continue
+      observer.unobserve(target)
+      const {axis,step}=queue.get(target)
+      queue.delete(target)
+      if(preference.matches || target.matches(':focus-within,:target') || rect.bottom<0 || !rect.width) continue
+      if(target.matches('.lifecycle-steps')){
+        target.classList.add('tracing')
+        continue
       }
-      return
-    }
-    submit.disabled=true
-    submit.textContent=t('Submitting…')
-    statusKey=''
-    status.textContent=''
-    try{
-      const response=await fetch(endpoint,{
-        method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},
-        body:JSON.stringify(values),signal:AbortSignal.timeout(18000)
-      })
-      const result=await response.json().catch(()=>({}))
-      if(!response.ok || !(result.received===true || result.success===true)){
-        if(response.status===429) throw new Error('Please wait a minute and try again.')
-        if(response.status===422) throw new Error('Check the details in the form and try again.')
-        throw new Error('Delivery could not be confirmed. Your details are still here. Please try again.')
-      }
-      form.reset()
-      form.hidden=true
-      thanks.hidden=false
-      thanks.focus({preventScroll:true})
-      thanks.scrollIntoView({block:'center'})
-    }catch(error){
-      status.classList.add('error')
-      const message=error instanceof Error ? error.message : ''
-      statusKey=['Please wait a minute and try again.','Check the details in the form and try again.'].includes(message)
-        ? message : 'Delivery could not be confirmed. Your details are still here. Please try again.'
-      status.textContent=t(statusKey)
-    }finally{
-      submit.disabled=false
-      submit.textContent=t(sendLabel)
+      const tiny=innerWidth<761
+      const group=target.parentElement
+      const count=groups.get(group)||0
+      groups.set(group,count+1)
+      const dx=axis*(document.documentElement.dir==='rtl'?-1:1)*(tiny?10:25)
+      const dy=axis?10:(tiny?19:29)
+      const delay=Math.min(count*(tiny?Math.min(step,55):step),tiny?115:240)
+      const anim=target.animate([
+        {opacity:0,translate:dx+'px '+dy+'px'},
+        {opacity:1,translate:'0px 0px'}
+      ],{duration:tiny?500:760,delay,fill:'backwards',easing:'cubic-bezier(.22, 1, .36, 1)'})
+      active.set(target,anim)
+      anim.onfinish=anim.oncancel=()=>active.delete(target)
     }
   })
-  $('button',thanks).addEventListener('click',()=>{
-    thanks.hidden=true
-    form.hidden=false
-    form.elements.namedItem('name').focus()
+  function enter(selector,axis=0,step=0){
+    for(const node of document.querySelectorAll(selector)){
+      queue.set(node,{axis,step})
+      observer.observe(node)
+    }
+  }
+  enter('.facts > div',0,90)
+  enter('.lifecycle-steps')
+  enter('.section .row,.section .caption,.all-title,.closing .row,.response')
+  enter('.grid > a,.grid > article',0,95)
+  enter('.directory > a,.topics > a,.footer-top > *',0,70)
+  enter('.position > h2,.mission > p:first-child,.side,.contact > div:first-child > :not(.faq)',-1)
+  enter('.position > p,.mission > p:last-child,.form-area,.faq details,.media > :not(.detail-media),.detail-media > *',1,70)
+  enter('.picker,.detail-body > *,.legal-copy > *',0,55)
+  document.addEventListener('focusin',event=>{
+    for(let n=event.target;n && n!==document;n=n.parentElement){
+      if(queue.delete(n))observer.unobserve(n)
+      active.get(n)?.cancel()
+    }
   })
+  function finishAll(){
+    observer.disconnect()
+    queue.clear()
+    active.forEach(anim=>anim.cancel())
+    active.clear()
+  }
+  preference.addEventListener('change',()=>{if(preference.matches)finishAll()})
+  addEventListener('beforeprint',finishAll)
 })()
 
-// One entrance per block. The slideshow and page banners have their own motion.
+// Allow long German labels to break at compound-word boundaries.
 ;(() => {
-  'use strict'
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  if (reduced.matches || !('IntersectionObserver' in window)) return
-
-  const observer = new IntersectionObserver(entries => {
-    for (const {target, isIntersecting} of entries) {
-      if (!isIntersecting) continue
-      observer.unobserve(target)
-      if (!reduced.matches && !target.matches(':focus-within')) {
-        target.classList.add('enter-view')
-      }
-      target.classList.remove('await-view')
-    }
-  })
-
-  function reveal(selector, direction = 'up', interval = 0, cycle = 4) {
-    document.querySelectorAll(selector).forEach((el, index) => {
-      if (el.closest('.hero, .intro, .masthead')) return
-      el.dataset.entrance = direction
-      if (interval) el.style.setProperty('--enter-delay', (index % cycle) * interval + 'ms')
-      el.classList.add('await-view')
-      observer.observe(el)
-    })
+  const labels = document.querySelectorAll('.milestone-label')
+  if (!labels.length) return
+  const breaks = {
+    'Technologietransfer':'Technologie\u00adtransfer',
+    'Produkteinführung':'Produkt\u00adeinführung',
+    'Zulassungsantrag':'Zulassungs\u00adantrag',
+    'Lebenszyklusmanagement':'Lebenszyklus\u00admanagement'
   }
-
-  reveal('.highlights dl > div', 'up', 110)
-  reveal('.catalog .section-title, .catalog-action, .lifecycle > .wrap, .cta-band > .wrap')
-  reveal('.service-grid > .service-card', 'up', 95, 3)
-  reveal('.milestone-heading, .story-copy, .faq-intro, .faq-layout > .approach-link', 'left')
-  reveal('.milestone-list > li', 'right', 135)
-  reveal('.story .story-picture', 'right')
-  reveal('.faq-list > details', 'right', 100)
-
-  // Service directory and the contents of each expandable service.
-  reveal('.service-nav', 'left')
-  reveal('.service-detail > summary', 'up', 75)
-  reveal('.detail-body > .eyebrow, .detail-body > h2, .service-intro, .detail-body > h3, .detail-body > .bullets, .detail-body > .value, .detail-body > .scope, .osd-grid, .detail-body > .process, .detail-cta, .guide > .wrap')
-  reveal('.detail-media > figure, .detail-media > .deliverables', 'right')
-
-  reveal('.mission > div:first-child, .approach .story-picture, .market-copy, .contact-side', 'left')
-  reveal('.mission > div:last-child, .approach .story-picture + div, .form-area', 'right')
-  reveal('.market-list > section', 'right', 100)
-  reveal('.platforms .eyebrow, .platforms h2, .topic-tools, .legal-copy > h2, .legal-copy > p')
-  reveal('.platform-grid > a', 'up', 95)
-  reveal('.topic-list > .topic', 'up', 75)
-  reveal('.footer-top > *', 'up', 80)
-
-  // A keyboard jump should show its destination immediately.
-  document.addEventListener('focusin', event => {
-    const block = event.target.closest('.await-view, .enter-view')
-    if (!block) return
-    observer.unobserve(block)
-    block.classList.remove('await-view', 'enter-view')
-  })
-  document.addEventListener('animationend', event => {
-    if (event.animationName === 'section-arrival') event.target.classList.remove('enter-view')
-  })
-  reduced.addEventListener('change', () => {
-    if (!reduced.matches) return
-    observer.disconnect()
-    document.querySelectorAll('.await-view, .enter-view').forEach(el => {
-      el.classList.remove('await-view', 'enter-view')
-    })
-  })
+  function markBreaks(){
+    if (document.documentElement.lang !== 'de') return
+    for (const label of labels){
+      const text = label.firstChild
+      if (text && breaks[text.data]) text.data = breaks[text.data]
+    }
+  }
+  document.addEventListener('asephion:language',markBreaks)
+  markBreaks()
 })()
