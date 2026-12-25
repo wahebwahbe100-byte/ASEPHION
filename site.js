@@ -215,56 +215,69 @@
 ;(() => {
   const preference = matchMedia('(prefers-reduced-motion: reduce)')
   if (preference.matches || !('IntersectionObserver' in window) || !Element.prototype.animate) return
-  const queue=new Map(), active=new Map()
+  const queue=new Set(), active=new Map()
+  // Prepare off-screen blocks once, before they can enter the viewport.
+  // The card, image, and label always share a single animation.
+  const show = node => {
+    node.removeAttribute('data-enter')
+    active.get(node)?.cancel()
+  }
   const observer=new IntersectionObserver(entries=>{
-    const groups=new Map()
-    for(const {target,isIntersecting,boundingClientRect:rect} of entries){
-      if(!isIntersecting || !queue.has(target)) continue
+    const mobile=matchMedia('(max-width: 760px), (pointer:coarse)').matches
+    const height=document.documentElement.clientHeight
+    const rows=new Map()
+    for(const {target,isIntersecting,boundingClientRect:r} of entries){
+      if(!isIntersecting || !queue.delete(target)) continue
       observer.unobserve(target)
-      const {axis,step}=queue.get(target)
-      queue.delete(target)
-      if(preference.matches || target.matches(':focus-within,:target') || rect.bottom<0 || !rect.width) continue
+      show(target)
+      if(preference.matches || !r.width || r.top<height*.52 ||
+         target.matches(':focus-within,:target,:active')) continue
       if(target.matches('.lifecycle-steps')){
         target.classList.add('tracing')
         continue
       }
-      const tiny=innerWidth<761
-      const group=target.parentElement
-      const count=groups.get(group)||0
-      groups.set(group,count+1)
-      const dx=axis*(document.documentElement.dir==='rtl'?-1:1)*(tiny?10:25)
-      const dy=axis?10:(tiny?19:29)
-      const delay=Math.min(count*(tiny?Math.min(step,55):step),tiny?115:240)
+      const key=Math.round(r.top)
+      const index=rows.get(key)||0
+      rows.set(key,index+1)
       const anim=target.animate([
-        {opacity:0,translate:dx+'px '+dy+'px'},
-        {opacity:1,translate:'0px 0px'}
-      ],{duration:tiny?500:760,delay,fill:'backwards',easing:'cubic-bezier(.22, 1, .36, 1)'})
+        {opacity:0,translate:mobile?'0 12px':'0 18px'},
+        {opacity:1,translate:'0 0'}
+      ],{duration:mobile?560:660,delay:mobile?0:Math.min(index,2)*65,
+         fill:'backwards',easing:'cubic-bezier(.22,.65,.3,1)'})
       active.set(target,anim)
       anim.onfinish=anim.oncancel=()=>active.delete(target)
     }
+  },{rootMargin:'0px 0px -12px 0px'})
+  const items=document.querySelectorAll(`
+    .facts > div,.lifecycle-steps,.section .row,.section .caption,
+    .all-title,.closing .row,.response,.grid > a,.grid > article,
+    .directory > a,.topics > a,.footer-top > *,.position > *,
+    .mission > p,.contact > div:first-child > :not(.faq),.faq details,
+    .media > :not(.detail-media),.detail-media > *,.detail-body > *,
+    .legal-copy > *`)
+  const fold=document.documentElement.clientHeight
+  const pending=Array.from(items).filter(node=>{
+    if(node.matches('form,.side,.picker,:focus-within,:target') || node.querySelector('input,textarea,select'))return false
+    const r=node.getBoundingClientRect()
+    return r.width && r.height && r.top>=fold
   })
-  function enter(selector,axis=0,step=0){
-    for(const node of document.querySelectorAll(selector)){
-      queue.set(node,{axis,step})
-      observer.observe(node)
-    }
+  for(const node of pending){
+    queue.add(node)
+    if(!node.matches('.lifecycle-steps')) node.setAttribute('data-enter','')
+    observer.observe(node)
   }
-  enter('.facts > div',0,90)
-  enter('.lifecycle-steps')
-  enter('.section .row,.section .caption,.all-title,.closing .row,.response')
-  enter('.grid > a,.grid > article',0,95)
-  enter('.directory > a,.topics > a,.footer-top > *',0,70)
-  enter('.position > h2,.mission > p:first-child,.side,.contact > div:first-child > :not(.faq)',-1)
-  enter('.position > p,.mission > p:last-child,.form-area,.faq details,.media > :not(.detail-media),.detail-media > *',1,70)
-  enter('.picker,.detail-body > *,.legal-copy > *',0,55)
-  document.addEventListener('focusin',event=>{
+  function expose(event){
     for(let n=event.target;n && n!==document;n=n.parentElement){
       if(queue.delete(n))observer.unobserve(n)
-      active.get(n)?.cancel()
+      if(n.nodeType===1)show(n)
     }
-  })
+  }
+  document.addEventListener('focusin',expose)
+  document.addEventListener('pointerdown',expose,{passive:true,capture:true})
+
   function finishAll(){
     observer.disconnect()
+    queue.forEach(show)
     queue.clear()
     active.forEach(anim=>anim.cancel())
     active.clear()
