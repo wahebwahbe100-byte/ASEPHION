@@ -54,6 +54,65 @@
   markScroll()
   window.addEventListener('scroll',markScroll,{passive:true})
 
+  // Each leg starts and ends at the edge of a stage icon.
+  const track=$('.lifecycle-track')
+  if(track && 'IntersectionObserver' in window && 'ResizeObserver' in window){
+    const steps=all('.lifecycle-steps li',track)
+    const ns='http://www.w3.org/2000/svg'
+    const route=document.createElementNS(ns,'svg')
+    route.setAttribute('class','lifecycle-route')
+    route.setAttribute('aria-hidden','true')
+    route.setAttribute('focusable','false')
+    const legs=steps.slice(1).map(()=>{
+      const base=document.createElementNS(ns,'path')
+      base.setAttribute('pathLength','1')
+      const progress=base.cloneNode()
+      progress.setAttribute('class','lifecycle-progress')
+      route.append(base,progress)
+      return {base,progress}
+    })
+    track.prepend(route)
+
+    function measureRoute(){
+      const frame=track.getBoundingClientRect()
+      if(!frame.width) return
+      const points=steps.map(step=>{
+        const icon=$('.milestone-icon',step).getBoundingClientRect()
+        return {left:rtl()?frame.right-icon.right:icon.left-frame.left,
+                right:rtl()?frame.right-icon.left:icon.right-frame.left,
+                top:icon.top-frame.top, bottom:icon.bottom-frame.top, y:icon.top-frame.top+icon.height/2}
+      })
+      let delay=220
+      legs.forEach(({base,progress},i)=>{
+        const a=points[i], b=points[i+1]
+        const vertical=b.y>a.y+1
+        const d=vertical
+          ? 'M '+(a.left+a.right)/2+' '+a.bottom+' V '+b.top
+          : 'M '+a.right+' '+a.y+' H '+b.left
+        base.setAttribute('d',d)
+        progress.setAttribute('d',d)
+        const duration=frame.width<720?560:760
+        progress.style.setProperty('--start',delay+'ms')
+        progress.style.setProperty('--travel',duration+'ms')
+        delay+=duration
+        steps[i+1].style.setProperty('--arrival',delay+'ms')
+        delay+=190
+      })
+      track.classList.add('has-route')
+    }
+    measureRoute()
+    document.addEventListener('asephion:language',()=>{
+      measureRoute()
+      document.fonts?.ready.then(measureRoute)
+    })
+    new ResizeObserver(measureRoute).observe(track)
+    document.fonts?.ready.then(measureRoute)
+    new IntersectionObserver(([entry])=>{
+      if(entry.intersectionRatio>=.38) track.classList.add('tracing')
+      else if(!entry.isIntersecting) track.classList.remove('tracing')
+    },{threshold:[0,.38]}).observe(track)
+  }
+
   const stage=$('.transfer-hero')
   if(stage){
     const cards=all('.transfer-slides article'), shots=all('.transfer-media img'), dots=all('.slide-picks button'), play=$('.playback')
@@ -211,103 +270,68 @@
     })
   }
 })()
-// Animate each item once. Static content stays visible without JavaScript.
+// One entrance per block. The slideshow and page banners have their own motion.
 ;(() => {
-  const preference = matchMedia('(prefers-reduced-motion: reduce)')
-  if (preference.matches || !('IntersectionObserver' in window) || !Element.prototype.animate) return
-  const queue=new Set(), active=new Map()
-  // The card, photo and label enter as one. Nothing changes the scroll position.
-  const compact = matchMedia('(max-width:760px), (pointer:coarse)')
-  const inset = 36
-  // The clock normally drives the fade. A quick flick can take a new card
-  // to the reading area sooner. In that case advance it just enough to stay
-  // legible. Never rewind or change the browser's native scrolling.
-  function followScroll(){
-    if(!active.size) return
-    const y=window.scrollY
-    for(const {anim,origin,delay,duration,height} of active.values()){
-      const distance=(y-origin)/height
-      if(distance<=.1) continue
-      const floor=delay+duration*Math.min(1,(distance-.1)/.8)
-      if(anim.currentTime<floor) anim.currentTime=floor
-    }
-  }
+  'use strict'
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  if (reduced.matches || !('IntersectionObserver' in window)) return
 
-  const show = node => {
-    node.removeAttribute('data-enter')
-    active.get(node)?.anim.cancel()
-  }
-  const observer=new IntersectionObserver(entries=>{
-    const mobile=compact.matches
-    const height=document.documentElement.clientHeight
-    const origin=window.scrollY
-    const duration=mobile?1250:1350
-    const rows=new Map()
-    for(const {target,isIntersecting,boundingClientRect:r} of entries){
-      if(!isIntersecting || !queue.delete(target)) continue
+  const observer = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting) continue
       observer.unobserve(target)
-      show(target)
-      // A deep link, restored scroll position or page jump needs readable text immediately.
-      if(preference.matches || !r.width || r.top<height*.5 ||
-         target.matches(':focus-within,:target')) continue
-      if(target.matches('.lifecycle-steps')) target.classList.add('tracing')
-      const row=Math.round(r.top)
-      const column=rows.get(row)||0
-      rows.set(row,column+1)
-      const delay=mobile?0:Math.min(column,2)*110
-      const anim=target.animate([
-        {opacity:0,translate:mobile?'0 20px':'0 26px'},
-        {opacity:1,translate:'0 0'}
-      ],{
-        duration,delay,
-        fill:'backwards',easing:'cubic-bezier(.33,.14,.38,1)'
-      })
-      active.set(target,{anim,origin,delay,duration,height})
-      anim.onfinish=anim.oncancel=()=>active.delete(target)
+      if (!reduced.matches && !target.matches(':focus-within')) {
+        target.classList.add('enter-view')
+      }
+      target.classList.remove('await-view')
     }
-  },{rootMargin:'0px 0px -'+inset+'px 0px'})
-  const items=document.querySelectorAll(`
-    .facts > div,.lifecycle-steps,.section .row,.section .caption,
-    .all-title,.closing .row,.response,.grid > a,.grid > article,
-    .directory > a,.topics > a,.footer-top > *,.position > *,
-    .mission > p,.contact > div:first-child > :not(.faq),.faq details,
-    .media > :not(.detail-media),.detail-media > *,.detail-body > *,
-    .legal-copy > *`)
-  const fold=document.documentElement.clientHeight-inset
-  const pending=Array.from(items).filter(node=>{
-    if(node.matches('form,.side,.picker,:focus-within,:target') || node.querySelector('input,textarea,select'))return false
-    const r=node.getBoundingClientRect()
-    return r.width && r.height && r.top>=fold
   })
-  if(!pending.length) return
-  window.addEventListener('scroll',followScroll,{passive:true})
-  for(const node of pending){
-    queue.add(node)
-    node.setAttribute('data-enter','')
-    observer.observe(node)
-  }
-  function expose(event){
-    for(let n=event.target;n && n!==document;n=n.parentElement){
-      if(queue.delete(n))observer.unobserve(n)
-      if(n.nodeType===1)show(n)
-    }
-  }
-  document.addEventListener('focusin',expose)
-  // A swipe begins with pointerdown too. Only mouse presses should end an entry.
-  document.addEventListener('pointerdown',event=>{
-    if(event.pointerType==='mouse') expose(event)
-  },{passive:true,capture:true})
 
-  function finishAll(){
-    observer.disconnect()
-    window.removeEventListener('scroll',followScroll)
-    queue.forEach(show)
-    queue.clear()
-    active.forEach(({anim})=>anim.cancel())
-    active.clear()
+  function reveal(selector, direction = 'up', interval = 0, cycle = 4) {
+    document.querySelectorAll(selector).forEach((el, index) => {
+      if (el.closest('.hero, .intro, .masthead')) return
+      el.dataset.entrance = direction
+      if (interval) el.style.setProperty('--enter-delay', (index % cycle) * interval + 'ms')
+      el.classList.add('await-view')
+      observer.observe(el)
+    })
   }
-  preference.addEventListener('change',()=>{if(preference.matches)finishAll()})
-  addEventListener('beforeprint',finishAll)
+
+
+  reveal('.facts > div', 'up', 110)
+  reveal('.section:not(.cycle) .row, .all-title, .cycle > .wrap, .closing > .wrap, .response')
+  reveal('.service-grid > .card', 'up', 95, 3)
+  reveal('.directory > a', 'up', 75)
+  reveal('.grid:not(.service-grid) > .card', 'up', 95)
+  reveal('.grid:not(.four) > article', 'up', 95, 3)
+  reveal('.grid.four > article', 'right', 100)
+  reveal('.position > h2, .mission > :first-child, .contact > div:first-child', 'left')
+  reveal('.position > p, .mission > :last-child, .form-area', 'right')
+
+  reveal('.side, .picker', 'left')
+  reveal('.detail-body > .eyebrow, .detail-body > h2, .service-intro, .detail-body > h3, .detail-body > .bullets, .detail-body > .value, .detail-body > .scope, .detail-body > .process, .detail-body > a.button')
+  reveal('.detail-media > figure, .detail-media > .deliverables, .media > img, .media > .deliverables, .media > .related', 'right')
+  reveal('.legal-copy > h2, .legal-copy > p')
+  reveal('.topics > a', 'up', 75)
+  reveal('.footer-top > *', 'up', 80)
+
+  // A keyboard jump should show its destination immediately.
+  document.addEventListener('focusin', event => {
+    const block = event.target.closest('.await-view, .enter-view')
+    if (!block) return
+    observer.unobserve(block)
+    block.classList.remove('await-view', 'enter-view')
+  })
+  document.addEventListener('animationend', event => {
+    if (event.animationName === 'section-arrival') event.target.classList.remove('enter-view')
+  })
+  reduced.addEventListener('change', () => {
+    if (!reduced.matches) return
+    observer.disconnect()
+    document.querySelectorAll('.await-view, .enter-view').forEach(el => {
+      el.classList.remove('await-view', 'enter-view')
+    })
+  })
 })()
 
 // Allow long German labels to break at compound-word boundaries.
