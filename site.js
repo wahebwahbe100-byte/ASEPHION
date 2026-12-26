@@ -91,7 +91,7 @@
           : 'M '+a.right+' '+a.y+' H '+b.left
         base.setAttribute('d',d)
         progress.setAttribute('d',d)
-        const duration=frame.width<720?560:760
+        const duration=frame.width<720?460:620
         progress.style.setProperty('--start',delay+'ms')
         progress.style.setProperty('--travel',duration+'ms')
         delay+=duration
